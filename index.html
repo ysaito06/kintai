@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>kintai — terminal://attendance</title>
+  <meta name="description" content="勤怠ログから日次・月次の勤務時間を自動集計" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0d0c;
+      --panel: #0f1413;
+      --border: #1b2422;
+      --dim: #5a6b66;
+      --mid: #8a9d97;
+      --fg: #cfdcd7;
+      --bright: #e8f1ed;
+      --accent: #5fff9a;
+      --accent2: #7afcff;
+      --warn: #ffb86b;
+      --magenta: #ff7ad4;
+      --danger: #ff5d6c;
+    }
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #f3f1ea;
+      --panel: #ebe8df;
+      --border: #d6d2c5;
+      --dim: #9c9586;
+      --mid: #5a5346;
+      --fg: #2a2620;
+      --bright: #0e0c08;
+      --accent: #1e8a4a;
+      --accent2: #0c7d8e;
+      --warn: #a85a14;
+      --magenta: #a4358a;
+      --danger: #c62828;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100vh; }
+    body {
+      background: var(--bg); color: var(--fg);
+      font: 13px/1.55 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+      font-feature-settings: 'liga' 0;
+      -webkit-font-smoothing: antialiased;
+      transition: background .35s ease, color .35s ease;
+    }
+    a { color: inherit; }
+
+    body[data-theme="dark"]::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1000;
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent 3px, rgba(255,255,255,.012) 3px, rgba(255,255,255,.012) 4px);
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 32px 28px 80px; }
+    .blink { animation: blink 1s steps(2, start) infinite; }
+    @keyframes blink { to { opacity: 0; } }
+    .row { display: flex; align-items: center; }
+
+    .btn { background: transparent; border: 1px solid currentColor; color: var(--mid); cursor: pointer; padding: 4px 10px; font: inherit; font-size: 11px; letter-spacing: .04em; transition: background .12s, color .12s, border-color .12s; }
+    .btn:hover { background: currentColor; color: var(--bg); }
+    .btn.is-active { background: currentColor; color: var(--bg); }
+    .btn.is-primary { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+    .btn.is-warn { color: var(--warn); border-color: var(--warn); }
+    .btn.is-danger { color: var(--danger); border-color: var(--danger); }
+    .btn.is-danger:hover { background: var(--danger); color: var(--bg); border-color: var(--danger); }
+
+    .session { font-size: 11px; color: var(--dim); letter-spacing: .1em; }
+    .toolbar { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    .hero h1 {
+      font-family: inherit;
+      font-size: clamp(36px, 6vw, 64px);
+      font-weight: 700; margin: 14px 0 6px; line-height: 1;
+      letter-spacing: -.02em; color: var(--bright);
+    }
+    .hero h1 .cursor-bar { color: var(--accent); font-weight: 400; }
+    .hero .role { font-size: 14px; color: var(--mid); margin-bottom: 10px; }
+    .hero .role .key { color: var(--accent); }
+    .hero .role .eq { color: var(--dim); }
+    .hero .role .val { color: var(--warn); }
+    .hero .bio { font-size: 13px; line-height: 1.7; color: var(--fg); margin: 0 0 14px; max-width: 760px; }
+    .hero .bio .comment { color: var(--dim); }
+
+    .prompt { font-size: 12px; color: var(--dim); margin: 14px 0 10px; }
+    .prompt .user { color: var(--accent); }
+    .prompt .path { color: var(--accent2); }
+    .prompt .cmd { color: var(--fg); }
+
+    /* paste panel */
+    .paste-panel { border: 1px solid var(--border); background: var(--panel); padding: 14px; margin-bottom: 14px; }
+    .paste-panel .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .paste-panel .title { color: var(--bright); font-size: 13px; font-weight: 600; }
+    .paste-panel .title .arrow { color: var(--accent); margin-right: 6px; }
+    .paste-panel .hint { color: var(--dim); font-size: 11px; }
+    .paste-panel textarea {
+      width: 100%; min-height: 160px; max-height: 480px;
+      background: var(--bg); border: 1px solid var(--border); color: var(--fg);
+      padding: 10px 12px; font: inherit; font-size: 12px; line-height: 1.55;
+      outline: none; resize: vertical; transition: border-color .12s;
+    }
+    .paste-panel textarea:focus { border-color: var(--accent); }
+    .paste-panel .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .paste-panel .meta { color: var(--dim); font-size: 11px; flex: 1; min-width: 180px; }
+    .paste-panel .meta .ok { color: var(--accent); }
+    .paste-panel .meta .warn { color: var(--warn); }
+    .paste-panel .meta .err { color: var(--danger); }
+    .paste-panel.is-collapsed textarea { display: none; }
+    .paste-panel.is-collapsed .actions { margin-top: 0; }
+
+    /* ref settings */
+    .ref-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--dim); margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .ref-row label { color: var(--dim); font-size: 11px; letter-spacing: .04em; }
+    .ref-row input { background: var(--bg); border: 1px solid var(--border); color: var(--fg); padding: 4px 6px; font: inherit; font-size: 12px; outline: none; }
+    .ref-row input:focus { border-color: var(--accent); }
+
+    /* unparsed lines */
+    .warnings { border: 1px solid var(--warn); background: var(--panel); padding: 10px 14px; margin-bottom: 14px; font-size: 11px; color: var(--mid); }
+    .warnings .head { color: var(--warn); margin-bottom: 6px; font-weight: 600; }
+    .warnings ul { margin: 0; padding-left: 18px; }
+    .warnings li { color: var(--dim); }
+
+    /* summary cards */
+    .summary { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin: 14px 0 22px; }
+    .stat { border: 1px solid var(--border); background: var(--panel); padding: 14px 16px; }
+    .stat .lbl { color: var(--dim); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 6px; }
+    .stat .val { color: var(--bright); font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.01em; }
+    .stat .val .unit { color: var(--mid); font-size: 14px; font-weight: 400; margin-left: 4px; }
+    .stat.is-accent .val { color: var(--accent); }
+    .stat.is-warn .val { color: var(--warn); }
+    .stat.is-magenta .val { color: var(--magenta); }
+
+    /* controls */
+    .controls { border: 1px solid var(--border); background: var(--panel); padding: 12px 14px; margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+    .controls .label { color: var(--dim); font-size: 11px; }
+    .controls .arrow { color: var(--accent); }
+
+    /* table */
+    .table-wrap { border: 1px solid var(--border); background: var(--panel); overflow-x: auto; }
+    table.kintai { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 880px; }
+    .kintai thead th {
+      text-align: left; font-weight: 600; color: var(--dim); font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+      padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0;
+    }
+    .kintai tbody td { padding: 10px 12px; border-bottom: 1px dashed var(--border); vertical-align: middle; }
+    .kintai tbody tr:hover { background: rgba(95,255,154,.04); }
+    [data-theme="light"] .kintai tbody tr:hover { background: rgba(30,138,74,.06); }
+    .kintai tbody tr:last-child td { border-bottom: none; }
+    .kintai .date { color: var(--bright); font-weight: 600; white-space: nowrap; }
+    .kintai .dow { color: var(--dim); margin-left: 4px; font-weight: 400; }
+    .kintai .dow.sat { color: var(--accent2); }
+    .kintai .dow.sun { color: var(--danger); }
+    .kintai .time { color: var(--fg); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .kintai .time.start { color: var(--accent); }
+    .kintai .time.end { color: var(--magenta); }
+    .kintai .time.brk { color: var(--warn); }
+    .kintai .dur { color: var(--bright); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .kintai .muted { color: var(--dim); }
+    .kintai .flag { color: var(--warn); font-size: 10px; margin-left: 6px; }
+    .kintai .flag.live { color: var(--accent); }
+
+    .kintai input.tcell {
+      background: transparent; border: 1px solid transparent; color: inherit; font: inherit; font-variant-numeric: tabular-nums;
+      padding: 2px 4px; width: 7ch; outline: none; transition: border-color .1s, background .1s;
+    }
+    .kintai input.tcell:hover { border-color: var(--border); }
+    .kintai input.tcell:focus { border-color: var(--accent); background: var(--bg); }
+    .kintai .actions-cell { white-space: nowrap; }
+    .iconbtn { background: transparent; border: 1px solid var(--border); color: var(--mid); cursor: pointer; padding: 1px 6px; font: inherit; font-size: 10px; letter-spacing: .03em; }
+    .iconbtn:hover { color: var(--accent); border-color: var(--accent); }
+    .iconbtn.danger:hover { color: var(--danger); border-color: var(--danger); }
+
+    tfoot td { padding: 12px; background: var(--bg); border-top: 2px solid var(--accent); color: var(--bright); font-weight: 700; font-variant-numeric: tabular-nums; }
+    tfoot td .lbl { color: var(--dim); font-weight: 400; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; margin-right: 8px; }
+
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--dim); margin: 10px 0 0; }
+    .legend .swatch { display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: middle; }
+
+    .empty { border: 1px dashed var(--border); padding: 40px 24px; text-align: center; color: var(--dim); margin: 14px 0; }
+    .empty .big { font-size: 14px; color: var(--mid); margin-bottom: 6px; }
+
+    footer { margin-top: 50px; font-size: 11px; color: var(--dim); border-top: 1px solid var(--border); padding-top: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+
+    @media (max-width: 720px) {
+      .container { padding: 24px 14px 60px; }
+    }
+  </style>
+</head>
+<body data-theme="dark">
+
+  <div id="root"></div>
+
+  <!-- Sample log: shown if user clicks "サンプルを読み込む" -->
+  <script type="text/plain" id="sample-log">
+[今日 08:39] はじめます
+[昨日 23:02] 退勤！
+[昨日 08:56] はじめます
+[4月24日 20:40] おわります
+[4月24日 09:08] 始業
+[4月23日 19:34] 終了！
+[4月23日 08:58] はじめます
+[4月22日 23:03] 終了！
+[4月22日 09:05] はじめます
+[4月21日 19:30] 終了！
+[4月21日 08:39] 開始！
+[4月20日 21:26] 終了！
+[4月20日 09:03] 開始します
+[4月17日 13:23] 離席！
+[4月17日 08:42] 開始！
+[4月17日 00:04] 退勤！
+[4月16日 08:56] はじめます
+[4月15日 21:08] 退勤！
+[4月15日 09:01] 始業
+[4月14日 18:14] おわります
+[4月14日 08:23] 出勤！
+[4月13日 20:22] 退勤
+[4月13日 17:27] 戻りました！
+[4月13日 13:12] 2時間ほど離席します！
+[4月13日 08:49] 開始します
+[4月9日 19:33] 退勤！
+[4月9日 07:56] はじめます
+[4月8日 19:38] 終了します
+[4月8日 12:26] 稼働開始します(11:15-)
+  </script>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useEffect, useMemo } = React;
+
+    const STORAGE_KEY = 'ysaito06-kintai:v2';
+
+    function loadStored() {
+      try {
+        const s = localStorage.getItem(STORAGE_KEY);
+        if (s) return JSON.parse(s);
+      } catch (e) {}
+      return { rawLog: '', refDate: todayStr(), entries: [], unparsed: [] };
+    }
+    function saveStored(d) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(d)); } catch (e) {}
+    }
+    function todayStr() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    // --- time helpers ---
+    function toMin(t) {
+      if (!t) return null;
+      const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim());
+      if (!m) return null;
+      const h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      if (isNaN(h) || isNaN(min) || min >= 60) return null;
+      return h * 60 + min;
+    }
+    function fmtHrs(min) {
+      if (min == null || isNaN(min)) return '—';
+      return (min / 60).toFixed(2) + 'h';
+    }
+
+    const DOW = ['日', '月', '火', '水', '木', '金', '土'];
+    const DOW_CLS = ['sun', '', '', '', '', '', 'sat'];
+    function dowOf(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      return new Date(y, m - 1, d).getDay();
+    }
+    function ymdToISO(y, m, d) {
+      return y + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+    }
+    function shiftDate(iso, deltaDays) {
+      const [y,m,d] = iso.split('-').map(Number);
+      const dt = new Date(y, m-1, d);
+      dt.setDate(dt.getDate() + deltaDays);
+      return ymdToISO(dt.getFullYear(), dt.getMonth()+1, dt.getDate());
+    }
+
+    // --- log parser ---
+    // Categorize a line by its keywords. Returns 'start' | 'end' | 'breakStart' | 'breakEnd' | null
+    // start: はじめます / 始めます / 開始 / 始業 / 出勤 / 稼働開始
+    // end:   退勤 / 終了 / 終わり / おわり / 終わります
+    // break-start: 離席 / 中抜け
+    // break-end:   戻り / 復帰 / 再開
+    // Notes are matched as substrings; keep order so that more specific (稼働開始) wins.
+    function classify(text) {
+      const t = text.replace(/\s+/g, '');
+      // break end first (戻り can appear with 退勤 in the same word? unlikely)
+      if (/(戻り|戻ります|戻った|復帰|再開)/.test(t)) return 'breakEnd';
+      if (/(離席|中抜け|抜けます|抜けま)/.test(t)) return 'breakStart';
+      // end (退勤、終了、おわります) — must check before "終" partial false-positives
+      if (/(退勤|終了|終わり|おわり|終わります|おわります|終わって|終わる)/.test(t)) return 'end';
+      // start
+      if (/(稼働開始|始業|出勤|はじめます|始めます|開始|始まり)/.test(t)) return 'start';
+      return null;
+    }
+
+    // Try to extract an explicit "稼働開始" override time like "(11:15-)" or "（9:30〜）"
+    function extractOverrideStart(text) {
+      const m = /(\d{1,2}):(\d{2})\s*[-〜~−–—]/.exec(text);
+      if (!m) return null;
+      const h = parseInt(m[1],10), mi = parseInt(m[2],10);
+      if (h>=0 && h<30 && mi>=0 && mi<60) return String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0');
+      return null;
+    }
+
+    // Parse a single log line. Returns { date, time, kind, override, raw } or null.
+    // Date forms supported (relative to refDate):
+    //   今日 / きょう / today
+    //   昨日 / きのう / yesterday
+    //   一昨日 / おととい
+    //   N月M日 / N/M / N-M  (year inferred from refDate; if month > refMonth, use refYear-1)
+    //   YYYY-MM-DD / YYYY/MM/DD
+    // Time form: HH:MM (24h)
+    function parseLine(line, refDate) {
+      const raw = line;
+      // Time
+      const tm = /\b(\d{1,2}):(\d{2})\b/.exec(line);
+      if (!tm) return null;
+      const h = parseInt(tm[1],10), mi = parseInt(tm[2],10);
+      if (h<0 || h>=30 || mi>=60) return null;
+      const time = String(h).padStart(2,'0') + ':' + String(mi).padStart(2,'0');
+
+      // Date
+      const [refY, refM, refD] = refDate.split('-').map(Number);
+      let date = null;
+
+      // ISO
+      let dm = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(line);
+      if (dm) {
+        date = ymdToISO(parseInt(dm[1],10), parseInt(dm[2],10), parseInt(dm[3],10));
+      }
+      // 今日
+      if (!date && /(今日|きょう|本日|today)/i.test(line)) date = refDate;
+      // 昨日
+      if (!date && /(昨日|きのう|yesterday)/i.test(line)) date = shiftDate(refDate, -1);
+      // 一昨日
+      if (!date && /(一昨日|おととい)/i.test(line)) date = shiftDate(refDate, -2);
+      // N月M日
+      if (!date) {
+        const md = /(\d{1,2})月(\d{1,2})日/.exec(line);
+        if (md) {
+          const mo = parseInt(md[1],10), da = parseInt(md[2],10);
+          // year: assume same year as ref; if month > refMonth, roll back a year
+          let y = refY;
+          if (mo > refM) y = refY - 1;
+          date = ymdToISO(y, mo, da);
+        }
+      }
+      // M/D or M-D (no year)
+      if (!date) {
+        const md = /(?:^|[\s\[(])(\d{1,2})[/](\d{1,2})(?:[\s\])]|$)/.exec(line);
+        if (md) {
+          const mo = parseInt(md[1],10), da = parseInt(md[2],10);
+          if (mo>=1 && mo<=12 && da>=1 && da<=31) {
+            let y = refY;
+            if (mo > refM) y = refY - 1;
+            date = ymdToISO(y, mo, da);
+          }
+        }
+      }
+
+      const kind = classify(line);
+      if (!kind || !date) return { unparsed: true, raw, date, time, kind };
+
+      const override = (kind === 'start') ? extractOverrideStart(line) : null;
+      return { date, time, kind, override, raw, unparsed: false };
+    }
+
+    // Take all parsed events, group by date, derive {start, end, breakStart, breakEnd}
+    function buildEntries(events) {
+      // group by date
+      const byDate = new Map();
+      for (const ev of events) {
+        if (!byDate.has(ev.date)) byDate.set(ev.date, []);
+        byDate.get(ev.date).push(ev);
+      }
+      const entries = [];
+      for (const [date, evs] of byDate.entries()) {
+        evs.sort((a,b) => a.time.localeCompare(b.time));
+        let start = '', end = '', breakStart = '', breakEnd = '';
+        const notes = [];
+        for (const ev of evs) {
+          if (ev.kind === 'start') {
+            // earliest start wins; but allow override (eg "稼働開始 11:15-")
+            const cand = ev.override || ev.time;
+            if (!start || cand < start) start = cand;
+            if (ev.override) notes.push(`開始時刻は明示指定: ${ev.override}`);
+          } else if (ev.kind === 'end') {
+            // latest end wins
+            if (!end || ev.time > end) end = ev.time;
+          } else if (ev.kind === 'breakStart') {
+            if (!breakStart || ev.time < breakStart) breakStart = ev.time;
+          } else if (ev.kind === 'breakEnd') {
+            if (!breakEnd || ev.time > breakEnd) breakEnd = ev.time;
+          }
+        }
+        // note: if break end is missing but breakStart present, leave it (user can fill)
+        entries.push({ date, start, end, breakStart, breakEnd, note: notes.join(' / ') });
+      }
+      entries.sort((a,b) => a.date.localeCompare(b.date));
+      return entries;
+    }
+
+    function parseLog(text, refDate) {
+      const lines = text.split(/\r?\n/);
+      const events = [];
+      const unparsed = [];
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        const r = parseLine(trimmed, refDate);
+        if (!r) continue;          // no time → ignore
+        if (r.unparsed) {
+          unparsed.push(trimmed);
+          continue;
+        }
+        events.push(r);
+      }
+      const entries = buildEntries(events);
+      return { entries, unparsed, eventCount: events.length };
+    }
+
+    function calcDay(entry, todayISO) {
+      const sM = toMin(entry.start);
+      const eM = toMin(entry.end);
+      const bsM = toMin(entry.breakStart);
+      const beM = toMin(entry.breakEnd);
+
+      let breakMin = null;
+      if (bsM != null && beM != null && beM > bsM) breakMin = beM - bsM;
+      else if (bsM != null && beM == null) breakMin = null;
+      else breakMin = 0;
+
+      let workMin = null;
+      let isLive = false;
+      if (sM != null && eM != null && eM > sM) {
+        workMin = eM - sM - (breakMin || 0);
+      } else if (sM != null && eM == null && entry.date === todayISO) {
+        const now = new Date();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        if (nowMin > sM) workMin = nowMin - sM - (breakMin || 0);
+        isLive = true;
+      }
+      return { workMin, breakMin, isLive };
+    }
+
+    function csvEscape(s) {
+      const v = String(s ?? '');
+      if (/[",\n]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+      return v;
+    }
+
+    function Prompt({ user='ysaito06', host='portfolio', path='~', children }) {
+      return (
+        <span>
+          <span className="user">{user}@{host}</span>
+          <span style={{ color: 'var(--dim)' }}>:</span>
+          <span className="path">{path}</span>
+          <span style={{ color: 'var(--dim)' }}>$ </span>
+          <span className="cmd">{children}</span>
+        </span>
+      );
+    }
+
+    function App() {
+      const [state, setState] = useState(loadStored);
+      const [theme, setTheme] = useState(() => localStorage.getItem('ysaito06-theme') || 'dark');
+      const [tick, setTick] = useState(0);
+      const [collapsed, setCollapsed] = useState(() => loadStored().entries.length > 0);
+
+      useEffect(() => {
+        document.body.dataset.theme = theme;
+        try { localStorage.setItem('ysaito06-theme', theme); } catch (e) {}
+      }, [theme]);
+
+      useEffect(() => {
+        const i = setInterval(() => setTick((t) => t + 1), 60000);
+        return () => clearInterval(i);
+      }, []);
+
+      const update = (next) => { setState(next); saveStored(next); };
+
+      const today = todayStr();
+
+      const doParse = (rawLog, refDate) => {
+        const { entries, unparsed } = parseLog(rawLog, refDate);
+        update({ rawLog, refDate, entries, unparsed });
+        if (entries.length > 0) setCollapsed(true);
+      };
+
+      const onPaste = (e) => {
+        // user might paste rich text — strip it with current value via setTimeout
+        // (handled by onChange normally; we just pre-fill if the textarea is empty)
+      };
+
+      const setRaw = (rawLog) => update({ ...state, rawLog });
+      const setRef = (refDate) => update({ ...state, refDate });
+
+      const setEntry = (idx, patch) => {
+        const entries = state.entries.map((e, i) => i === idx ? { ...e, ...patch } : e);
+        update({ ...state, entries });
+      };
+      const removeEntry = (idx) => {
+        if (!confirm(`${state.entries[idx].date} の記録を削除しますか？`)) return;
+        const entries = state.entries.filter((_, i) => i !== idx);
+        update({ ...state, entries });
+      };
+      const addEntry = () => {
+        const entries = [...state.entries, { date: today, start: '', end: '', breakStart: '', breakEnd: '', note: '' }];
+        entries.sort((a,b) => a.date.localeCompare(b.date));
+        update({ ...state, entries });
+      };
+      const clearAll = () => {
+        if (!confirm('すべての入力（ログ・編集内容）をクリアしますか？')) return;
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        setState({ rawLog: '', refDate: todayStr(), entries: [], unparsed: [] });
+        setCollapsed(false);
+      };
+      const loadSample = () => {
+        const sample = document.getElementById('sample-log').textContent.trim();
+        const refDate = '2026-04-26';
+        doParse(sample, refDate);
+      };
+
+      const computed = useMemo(
+        () => state.entries.map((e) => ({ entry: e, ...calcDay(e, today) })),
+        [state.entries, today, tick]
+      );
+
+      const totals = useMemo(() => {
+        let workMin = 0, breakMin = 0, days = 0;
+        computed.forEach(({ workMin: w, breakMin: b }) => {
+          if (w != null) { workMin += w; days++; }
+          if (b != null) breakMin += b;
+        });
+        return { workMin, breakMin, days, avg: days ? workMin / days : 0 };
+      }, [computed]);
+
+      // detect month label from entries (most common YYYY-MM)
+      const monthLabel = useMemo(() => {
+        if (!state.entries.length) return '—';
+        const counts = {};
+        state.entries.forEach((e) => {
+          const k = e.date.slice(0,7);
+          counts[k] = (counts[k] || 0) + 1;
+        });
+        return Object.entries(counts).sort((a,b)=>b[1]-a[1])[0][0];
+      }, [state.entries]);
+
+      const exportJson = () => {
+        const blob = new Blob([JSON.stringify({ entries: state.entries, refDate: state.refDate }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `kintai-${monthLabel}.json`;
+        a.click();
+      };
+      const exportCsv = () => {
+        const header = ['日付', '曜日', '出勤', '休憩開始', '休憩終了', '退勤', '休憩(時間)', '実労働(時間)', '備考'];
+        const rows = computed.map(({ entry, workMin, breakMin }) => [
+          entry.date,
+          DOW[dowOf(entry.date)],
+          entry.start || '',
+          entry.breakStart || '',
+          entry.breakEnd || '',
+          entry.end || '',
+          breakMin != null ? (breakMin / 60).toFixed(2) : '',
+          workMin != null ? (workMin / 60).toFixed(2) : '',
+          entry.note || '',
+        ]);
+        rows.push([]);
+        rows.push(['月合計 (h)', '', '', '', '', '', (totals.breakMin/60).toFixed(2), (totals.workMin/60).toFixed(2), `${totals.days}日 / 平均 ${(totals.avg/60).toFixed(2)}h`]);
+        const csv = [header, ...rows].map((r) => r.map(csvEscape).join(',')).join('\n');
+        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `kintai-${monthLabel}.csv`;
+        a.click();
+      };
+
+      const sessionId = useMemo(() => Math.floor(Math.random() * 9000 + 1000), []);
+
+      const hasEntries = state.entries.length > 0;
+
+      // live parse stats for the meta line
+      const liveStats = useMemo(() => {
+        if (!state.rawLog.trim()) return null;
+        return parseLog(state.rawLog, state.refDate);
+      }, [state.rawLog, state.refDate]);
+
+      return (
+        <div className="container">
+          {/* TOP STRIP */}
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+            <div className="session">╭─ SESSION {sessionId} · {today} · /kintai ─╮</div>
+            <div className="toolbar">
+              <a className="btn" href="index.html" style={{ textDecoration: 'none' }}>← portfolio</a>
+              <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                [{theme === 'dark' ? '◐ DARK' : '◑ LIGHT'}]
+              </button>
+              <button className="btn" onClick={exportCsv} disabled={!hasEntries} style={!hasEntries?{opacity:.4,cursor:'not-allowed'}:null}>[↓ CSV]</button>
+              <button className="btn" onClick={exportJson} disabled={!hasEntries} style={!hasEntries?{opacity:.4,cursor:'not-allowed'}:null}>[↓ JSON]</button>
+              <button className="btn is-warn" onClick={clearAll}>[× CLEAR]</button>
+            </div>
+          </div>
+
+          {/* HERO */}
+          <header className="hero">
+            <div className="prompt" style={{ margin: '0 0 4px' }}>
+              <Prompt path="~/kintai">cat attendance.log | parse</Prompt>
+            </div>
+            <h1>kintai<span className="cursor-bar blink">_</span></h1>
+            <div className="role">
+              <span className="key">$</span> month<span className="eq">=</span><span className="val">"{monthLabel}"</span>
+              <span style={{ color: 'var(--dim)', margin: '0 8px' }}>·</span>
+              <span className="key">entries</span><span className="eq">=</span><span className="val">{state.entries.length}</span>
+            </div>
+            <p className="bio">
+              <span className="comment">{'// '}</span>
+              勤怠ログを下のエリアに貼り付けると、日付・出退勤・休憩を自動で抽出して集計します。
+              「今日 / 昨日 / N月N日」などの相対日付や、「はじめます / 開始 / 始業 / 出勤 / 退勤 / 終了 / 離席 / 戻り」といった日本語キーワードを認識します。
+              抽出後は各セルをクリックして直接編集できます。
+            </p>
+          </header>
+
+          {/* PASTE PANEL */}
+          <div className={`paste-panel ${collapsed && hasEntries ? 'is-collapsed' : ''}`}>
+            <div className="head">
+              <div className="title"><span className="arrow">›</span> 勤怠ログをペースト</div>
+              <div className="row" style={{ gap: 6 }}>
+                {hasEntries && (
+                  <button className="iconbtn" onClick={() => setCollapsed(!collapsed)}>
+                    {collapsed ? '▼ 展開' : '▲ たたむ'}
+                  </button>
+                )}
+              </div>
+            </div>
+            <textarea
+              value={state.rawLog}
+              onChange={(e) => setRaw(e.target.value)}
+              placeholder={`例：\n[今日 08:39] はじめます\n[昨日 23:02] 退勤！\n[4月24日 09:08] 始業\n[4月24日 20:40] おわります\n…\n\n対応する日付表記:  今日 / 昨日 / 一昨日 / N月M日 / YYYY-MM-DD / M/D\n対応するキーワード:  はじめます/開始/始業/出勤 ↔ 退勤/終了/おわります  ・  離席/中抜け ↔ 戻り/再開`}
+              spellCheck={false}
+            />
+            <div className="ref-row">
+              <span className="arrow" style={{ color: 'var(--accent)' }}>›</span>
+              <label htmlFor="refDate">基準日 (今日/昨日 の起点):</label>
+              <input id="refDate" type="date" value={state.refDate} onChange={(e) => setRef(e.target.value)} />
+              <span className="hint" style={{ color: 'var(--dim)' }}>
+                ログの「今日」がいつを指すか — 通常はそのまま今日の日付でOK
+              </span>
+            </div>
+            <div className="actions">
+              <div className="meta">
+                {liveStats ? (
+                  <span>
+                    <span className="ok">✓ {liveStats.entries.length} 日分</span>
+                    <span style={{ color: 'var(--dim)' }}> / </span>
+                    <span>{liveStats.eventCount} イベント抽出</span>
+                    {liveStats.unparsed.length > 0 && (
+                      <span className="warn"> · 解釈不能 {liveStats.unparsed.length}件</span>
+                    )}
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--dim)' }}>※ ログを貼り付けてください</span>
+                )}
+              </div>
+              {!hasEntries && (
+                <button className="btn" onClick={loadSample}>[+ サンプル]</button>
+              )}
+              <button
+                className="btn is-primary"
+                onClick={() => doParse(state.rawLog, state.refDate)}
+                disabled={!state.rawLog.trim()}
+                style={!state.rawLog.trim() ? {opacity:.4,cursor:'not-allowed'} : null}
+              >
+                ▶ 解析して表に反映
+              </button>
+            </div>
+          </div>
+
+          {/* WARNINGS */}
+          {state.unparsed.length > 0 && (
+            <div className="warnings">
+              <div className="head">⚠ 解釈できなかった行 ({state.unparsed.length})</div>
+              <ul>
+                {state.unparsed.slice(0, 6).map((l, i) => <li key={i}>{l}</li>)}
+                {state.unparsed.length > 6 && <li style={{ color: 'var(--dim)' }}>... 他 {state.unparsed.length - 6} 行</li>}
+              </ul>
+            </div>
+          )}
+
+          {!hasEntries ? (
+            <div className="empty">
+              <div className="big">▸ まだデータがありません</div>
+              <div>上のエリアに勤怠ログを貼り付け、「解析して表に反映」を押してください。</div>
+            </div>
+          ) : (
+            <>
+              {/* SUMMARY */}
+              <div className="prompt">
+                <Prompt path="~/kintai">stats --month {monthLabel}</Prompt>
+              </div>
+              <div className="summary">
+                <div className="stat is-accent">
+                  <div className="lbl">月の合計 / TOTAL</div>
+                  <div className="val">{(totals.workMin/60).toFixed(2)}<span className="unit">h</span></div>
+                </div>
+                <div className="stat">
+                  <div className="lbl">稼働日数 / DAYS</div>
+                  <div className="val">{totals.days}<span className="unit">日</span></div>
+                </div>
+                <div className="stat is-warn">
+                  <div className="lbl">1日平均 / AVG</div>
+                  <div className="val">{(totals.avg/60).toFixed(2)}<span className="unit">h</span></div>
+                </div>
+                <div className="stat is-magenta">
+                  <div className="lbl">休憩合計 / BREAK</div>
+                  <div className="val">{(totals.breakMin/60).toFixed(2)}<span className="unit">h</span></div>
+                </div>
+              </div>
+
+              {/* TABLE */}
+              <div className="prompt">
+                <Prompt path="~/kintai">SELECT * FROM attendance ORDER BY date</Prompt>
+              </div>
+
+              <div className="controls">
+                <span className="arrow">›</span>
+                <span className="label">{state.entries.length} ROWS · 編集はセルをクリック · 24:04 など24時超え記法可</span>
+                <span style={{ flex: 1 }}></span>
+                <button className="btn is-primary" onClick={addEntry}>+ 行を追加</button>
+              </div>
+
+              <div className="table-wrap">
+                <table className="kintai">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 130 }}>日付</th>
+                      <th style={{ width: 90 }}>出勤</th>
+                      <th style={{ width: 90 }}>休憩開始</th>
+                      <th style={{ width: 90 }}>休憩終了</th>
+                      <th style={{ width: 90 }}>退勤</th>
+                      <th style={{ width: 90 }}>休憩</th>
+                      <th style={{ width: 110 }}>実労働</th>
+                      <th>備考</th>
+                      <th style={{ width: 70 }}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {computed.map(({ entry, workMin, breakMin, isLive }, i) => {
+                      const dow = dowOf(entry.date);
+                      return (
+                        <tr key={i}>
+                          <td className="date">
+                            <input className="tcell" style={{ width: '11ch', color: 'var(--bright)', fontWeight: 600 }} value={entry.date} onChange={(e) => setEntry(i, { date: e.target.value })} />
+                            <span className={`dow ${DOW_CLS[dow]}`}>({DOW[dow]})</span>
+                          </td>
+                          <td><input className="tcell time start" value={entry.start} placeholder="—" onChange={(e) => setEntry(i, { start: e.target.value })} /></td>
+                          <td><input className="tcell time brk" value={entry.breakStart} placeholder="—" onChange={(e) => setEntry(i, { breakStart: e.target.value })} /></td>
+                          <td><input className="tcell time brk" value={entry.breakEnd} placeholder="—" onChange={(e) => setEntry(i, { breakEnd: e.target.value })} /></td>
+                          <td><input className="tcell time end" value={entry.end} placeholder="—" onChange={(e) => setEntry(i, { end: e.target.value })} /></td>
+                          <td className="dur">{breakMin ? fmtHrs(breakMin) : <span className="muted">—</span>}</td>
+                          <td className="dur">
+                            {workMin != null ? fmtHrs(workMin) : <span className="muted">—</span>}
+                            {isLive && <span className="flag live blink">● LIVE</span>}
+                          </td>
+                          <td className="muted" style={{ fontSize: 11 }}>
+                            <input className="tcell" style={{ width: '100%', color: 'var(--dim)' }} value={entry.note || ''} placeholder="—" onChange={(e) => setEntry(i, { note: e.target.value })} />
+                          </td>
+                          <td className="actions-cell">
+                            <button className="iconbtn danger" onClick={() => removeEntry(i)}>×</button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={5}><span className="lbl">月合計 / MONTHLY TOTAL</span>{totals.days}日</td>
+                      <td>{fmtHrs(totals.breakMin)}</td>
+                      <td style={{ color: 'var(--accent)' }}>{fmtHrs(totals.workMin)}</td>
+                      <td colSpan={2}><span className="lbl">AVG/DAY</span>{fmtHrs(totals.avg)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div className="legend">
+                <span><span className="swatch" style={{ background: 'var(--accent)' }}></span>出勤時刻</span>
+                <span><span className="swatch" style={{ background: 'var(--warn)' }}></span>休憩</span>
+                <span><span className="swatch" style={{ background: 'var(--magenta)' }}></span>退勤時刻</span>
+                <span><span className="swatch" style={{ background: 'var(--bright)' }}></span>合計</span>
+                <span style={{ color: 'var(--dim)' }}>· 24時間超え（例: 24:04 = 翌日0:04）はそのまま入力可</span>
+              </div>
+            </>
+          )}
+
+          <footer>
+            <span>© {new Date().getFullYear()} ysaito06 · ログ・編集内容はブラウザのlocalStorageに保存されます</span>
+            <span><span className="blink" style={{ color: 'var(--accent)' }}>█</span> all data stays local</span>
+          </footer>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>

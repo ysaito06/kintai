@@ -1,0 +1,71 @@
+{
+  "about": {
+    "name": "ysaito06",
+    "tagline": "Fullstack Engineer",
+    "bio": "Tokyo-based engineer building things across the stack. Interested in developer tools, distributed systems, and the seams between frontend craft and backend rigor.",
+    "email": "y.saito@kuga.tech",
+    "github": "https://github.com/ysaito06"
+  },
+  "projects": [
+    {
+      "id": "p1",
+      "title": "kuga-cli",
+      "description": "A fast, ergonomic CLI for managing local dev environments. Spins up containerized services, watches files, and proxies ports — written in Rust with a tiny dependency graph.",
+      "url": "https://ysaito06.github.io/kuga-cli",
+      "repo": "https://github.com/ysaito06/kuga-cli",
+      "thumbnail": "",
+      "tags": ["rust", "cli", "devtools"],
+      "createdAt": "2025-11-12"
+    },
+    {
+      "id": "p2",
+      "title": "synapse-db",
+      "description": "Embedded vector database with hybrid BM25 + ANN search. Single-binary, zero-config, designed for local-first AI apps. Includes a TypeScript client and a tiny WASM build.",
+      "url": "",
+      "repo": "https://github.com/ysaito06/synapse-db",
+      "thumbnail": "",
+      "tags": ["go", "database", "ai", "wasm"],
+      "createdAt": "2025-09-04"
+    },
+    {
+      "id": "p3",
+      "title": "lattice-ui",
+      "description": "Headless React component library focused on data-dense interfaces — tables, trees, timelines. Keyboard-first, accessible, themeable via CSS variables.",
+      "url": "https://lattice-ui.dev",
+      "repo": "https://github.com/ysaito06/lattice-ui",
+      "thumbnail": "",
+      "tags": ["react", "typescript", "ui", "a11y"],
+      "createdAt": "2026-02-20"
+    },
+    {
+      "id": "p4",
+      "title": "tinygrep",
+      "description": "Toy implementation of grep in 400 lines of Zig. Written to learn the language; supports basic regex, recursive search, and colored output.",
+      "url": "",
+      "repo": "https://github.com/ysaito06/tinygrep",
+      "thumbnail": "",
+      "tags": ["zig", "cli", "learning"],
+      "createdAt": "2025-06-30"
+    },
+    {
+      "id": "p5",
+      "title": "atlas-notes",
+      "description": "Local-first Markdown notes app with bidirectional links, full-text search, and a graph view. Sync via Git, plugin API in Lua.",
+      "url": "https://atlas-notes.app",
+      "repo": "https://github.com/ysaito06/atlas-notes",
+      "thumbnail": "",
+      "tags": ["typescript", "tauri", "markdown"],
+      "createdAt": "2026-01-15"
+    },
+    {
+      "id": "p6",
+      "title": "wavelet",
+      "description": "WebGL audio visualizer that renders FFT spectrograms in real time. Supports microphone input and arbitrary audio files; export as video.",
+      "url": "https://wavelet.cool",
+      "repo": "https://github.com/ysaito06/wavelet",
+      "thumbnail": "",
+      "tags": ["webgl", "audio", "creative"],
+      "createdAt": "2025-04-08"
+    }
+  ]
+}
